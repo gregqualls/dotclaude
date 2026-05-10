@@ -1,0 +1,27 @@
+# Ephemeral runtime state — managed by Claude Code, never synced
+plans/
+projects/
+sessions/
+shell-snapshots/
+session-env/
+telemetry/
+backups/
+ide/
+worktrees/
+
+# Per-machine, never public
+settings.local.json
+.credentials.json
+mcp-needs-auth-cache.json
+scheduled_tasks.lock
+/handoff.md
+
+# Per-machine override manifest (skill exclusions, etc.)
+.dotclaude.local.yaml
+
+# Editor noise
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
