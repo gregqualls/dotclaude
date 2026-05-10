@@ -1,6 +1,6 @@
 # dotclaude
 
-Greg's portable Claude Code config: commands, skills, hooks, subagents, rules, and a settings baseline. Synced across machines via [gaal](https://getgaal.com).
+Greg's portable Claude Code config: commands, skills, hooks, subagents, rules, and a settings baseline.
 
 ## What's here
 
@@ -14,51 +14,41 @@ CLAUDE.md   Global preferences (loaded every session)
 settings.json  Baseline settings: enabledPlugins + hook registrations
 ```
 
-## Setup on a fresh machine
+## How sync works
 
-1. Install gaal: https://getgaal.com
-2. Add to `gaal.yaml` (Windows: `%AppData%\gaal\config.yaml`, Unix: `~/.config/gaal/config.yaml`):
+The architecture is plain git. `~/.claude/` on each machine is a git working copy of this repo. Updates are `git pull`. No special tooling required.
 
-   ```yaml
-   schema: 1
-   repositories:
-     ~/.claude:
-       url: https://github.com/gregqualls/dotclaude.git
-       version: main
-   skills:
-     - source: gregqualls/dotclaude
-       agents: ["claude-code"]
-       global: true
-   ```
+Why not gaal's `repositories:` feature? gaal v0.1.2 wipes untracked content on every sync (your `~/.claude/plans/`, `~/.claude/sessions/`, `~/.claude/shell-snapshots/`, even `settings.local.json`). That is destructive even though `.gitignore` correctly tells git to ignore those paths. So we do the sync with git directly. gaal is still useful for other things (skill discovery, MCPs); it just does not own `~/.claude/`.
 
-3. `gaal sync --dry-run` and verify it will not wipe `~/.claude/plugins/`, `~/.claude/plans/`, or `~/.claude/projects/`. If it would, see "Fallback" below.
-4. `gaal sync`
-5. Authenticate gh CLI: `gh auth login` (needed for `/handoff`, `/pr`, `/merge`)
-6. Open Claude Code in any repo. The 4 commands and all skills are now available.
+## First-time setup on a machine
 
-## Fallback (if Phase 2 dry-run shows wipe)
+Run the setup script. It safely turns the existing `~/.claude/` into a git working copy of this repo without touching `plugins/`, `plans/`, `projects/`, etc.
 
-Change the gaal repository destination to `~/Documents/projects/dotclaude` instead of `~/.claude`, then deploy with this PowerShell one-liner after every sync:
+**PowerShell (Windows / Mac / Linux pwsh):**
 
 ```powershell
-Copy-Item ~/Documents/projects/dotclaude/* ~/.claude/ -Recurse -Force `
-  -Exclude .git,plans,projects,shell-snapshots,sessions,backups,ide,telemetry,session-env,*.local.json,.credentials.json,mcp-needs-auth-cache.json,handoff.md
+iwr https://raw.githubusercontent.com/gregqualls/dotclaude/main/setup.ps1 | iex
 ```
 
-Bash equivalent:
+**Bash (Mac / Linux / Git Bash):**
 
 ```bash
-rsync -a --exclude='.git' --exclude='plans' --exclude='projects' \
-  --exclude='shell-snapshots' --exclude='sessions' --exclude='backups' \
-  --exclude='ide' --exclude='telemetry' --exclude='session-env' \
-  --exclude='*.local.json' --exclude='.credentials.json' \
-  --exclude='mcp-needs-auth-cache.json' --exclude='handoff.md' \
-  ~/Documents/projects/dotclaude/ ~/.claude/
+curl -fsSL https://raw.githubusercontent.com/gregqualls/dotclaude/main/setup.sh | bash
 ```
 
-## Authoring workflow
+The script:
+1. Backs up `~/.claude/` to `~/.claude-backup-<timestamp>/`
+2. Initializes git in `~/.claude/`, points it at this repo
+3. Fetches and checks out `main` (preserves untracked files like `plugins/`, `plans/`, `projects/`)
+4. Removes the conflicting old `settings.json` if it differs (the repo's version takes over)
 
-The main machine keeps a working copy at `~/Documents/projects/dotclaude`. Edit there, commit, push. Then `gaal sync` (on the same machine or any other) pulls into `~/.claude/`.
+Then once per machine:
+
+- `gh auth login` (needed for `/handoff`, `/pr`, `/merge`)
+
+## Daily authoring workflow
+
+Edit on the main machine in your normal `/Documents/projects/` flow:
 
 ```
 cd ~/Documents/projects/dotclaude
@@ -66,10 +56,16 @@ cd ~/Documents/projects/dotclaude
 git add -A
 git commit -m "feat: ..."
 git push
-gaal sync
 ```
 
-Other machines: just `gaal sync` after the push.
+Deploy on the same machine (or any other):
+
+```
+cd ~/.claude
+git pull
+```
+
+That is the whole loop. No gaal involved.
 
 ## Per-project overrides
 
@@ -81,18 +77,19 @@ milestones:
   phase-0: 1
   phase-a: 2
 stack: laravel  # forces stack detection if monorepo is ambiguous
+priority_label: priority   # used by /kickoff
 ```
 
 ## Per-machine exclusions (work laptop)
 
-Drop a `~/.dotclaude.local.yaml` (gitignored) to exclude personal-only skills:
+Drop a `~/.dotclaude.local.yaml` to exclude personal-only skills. Hooks and commands respect it; gitignored.
 
 ```yaml
 exclude_skills:
   - aibrain-*
 ```
 
-In gaal config, mirror with `skills.select:` to filter at sync time.
+(Wired into hooks and the playbook skill on a future pass; today this file is documentation only.)
 
 ## License
 
